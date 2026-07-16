@@ -62,7 +62,7 @@ export default async function handler(req, res) {
       },
       body: JSON.stringify({
         model: "deepseek-v4-flash",
-        max_tokens: 1000,
+        max_tokens: 2500,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -77,9 +77,13 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: "AI服务调用失败" });
     }
 
-    const rawText = data.choices && data.choices[0] && data.choices[0].message.content;
+    const choice = data.choices && data.choices[0];
+    const rawText = choice && choice.message && choice.message.content;
     if (!rawText) {
       return res.status(500).json({ error: "AI没有返回文本内容" });
+    }
+    if (choice.finish_reason === "length") {
+      console.error("回复被截断(达到max_tokens上限)");
     }
 
     const clean = rawText.replace(/```json|```/g, "").trim();
