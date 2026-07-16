@@ -1,3 +1,36 @@
+// 修复AI偶尔返回的、字符串内部含有未转义换行符的JSON(常见于多段落文案)
+function repairJsonNewlines(str) {
+  let result = "";
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    if (escaped) {
+      result += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\") {
+      result += ch;
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      result += ch;
+      continue;
+    }
+    if (inString && (ch === "\n" || ch === "\r" || ch === "\t")) {
+      if (ch === "\n") result += "\\n";
+      else if (ch === "\r") result += "\\r";
+      else result += "\\t";
+      continue;
+    }
+    result += ch;
+  }
+  return result;
+}
+
 export default async function handler(req, res) {
   // 只允许POST请求
   if (req.method !== "POST") {
@@ -50,7 +83,14 @@ export default async function handler(req, res) {
     }
 
     const clean = rawText.replace(/```json|```/g, "").trim();
-    const parsed = JSON.parse(clean);
+    const repaired = repairJsonNewlines(clean);
+    let parsed;
+    try {
+      parsed = JSON.parse(repaired);
+    } catch (parseErr) {
+      console.error("JSON解析仍失败,原始内容:", rawText);
+      return res.status(500).json({ error: "AI返回格式异常,请重试一次" });
+    }
 
     return res.status(200).json(parsed);
   } catch (err) {
