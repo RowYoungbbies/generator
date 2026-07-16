@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>小红书文案生成器</title>
+</head>
+<body>
+<div id="app"></div>
+<style>
+  body { margin: 0; background: #fff9f5; }
+  #app {
+    --ink: #2b1810;
+    --paper: #fff9f5;
+    --coral: #ff4d6d;
+    --coral-deep: #e8365a;
+    --peach: #ffd6c9;
+    --mint: #d4f0e0;
+    --muted: #9c8b82;
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 28px 20px 60px;
+  }
+  .xhs-header { text-align: center; margin-bottom: 28px; }
+  .xhs-eyebrow {
+    display: inline-block; font-size: 12px; letter-spacing: 2px;
+    color: var(--coral-deep); background: var(--peach);
+    padding: 4px 12px; border-radius: 20px; margin-bottom: 12px; font-weight: 600;
+  }
+  .xhs-title { font-size: 26px; font-weight: 800; margin: 0 0 6px; letter-spacing: 1px; }
+  .xhs-sub { font-size: 13px; color: var(--muted); margin: 0; }
+  .xhs-card {
+    background: var(--paper); border: 1px solid #f0e0d6; border-radius: 18px;
+    padding: 22px; margin-bottom: 20px; box-shadow: 0 2px 12px rgba(232, 54, 90, 0.06);
+  }
+  .xhs-field { margin-bottom: 16px; }
+  .xhs-label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; color: var(--ink); }
+  .xhs-input, .xhs-select {
+    width: 100%; box-sizing: border-box; border: 1.5px solid #f0d9cc; border-radius: 10px;
+    padding: 10px 12px; font-size: 14px; background: #fff; color: var(--ink); outline: none;
+    transition: border-color 0.15s;
+  }
+  .xhs-input:focus, .xhs-select:focus { border-color: var(--coral); }
+  .xhs-row { display: flex; gap: 12px; }
+  .xhs-row > div { flex: 1; }
+  .xhs-btn {
+    width: 100%; background: linear-gradient(135deg, var(--coral), var(--coral-deep));
+    color: #fff; border: none; border-radius: 12px; padding: 13px; font-size: 15px;
+    font-weight: 700; cursor: pointer; letter-spacing: 1px; transition: transform 0.1s, opacity 0.15s;
+  }
+  .xhs-btn:hover { opacity: 0.92; }
+  .xhs-btn:active { transform: scale(0.98); }
+  .xhs-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .xhs-result {
+    background: #fff; border: 1.5px solid var(--peach); border-radius: 16px;
+    padding: 18px; margin-bottom: 14px; position: relative;
+  }
+  .xhs-result-tag {
+    display: inline-block; font-size: 11px; font-weight: 700; color: #fff;
+    background: var(--coral); padding: 2px 9px; border-radius: 10px; margin-bottom: 10px;
+  }
+  .xhs-result-title { font-size: 16px; font-weight: 800; margin: 0 0 8px; line-height: 1.4; }
+  .xhs-result-body { font-size: 14px; line-height: 1.7; white-space: pre-wrap; margin: 0 0 10px; color: #4a3a32; }
+  .xhs-tags { font-size: 13px; color: var(--coral-deep); font-weight: 600; }
+  .xhs-copy {
+    position: absolute; top: 16px; right: 16px; background: var(--mint); border: none;
+    border-radius: 8px; font-size: 12px; padding: 5px 10px; cursor: pointer; color: #1a5c3a; font-weight: 700;
+  }
+  .xhs-loading { text-align: center; color: var(--muted); font-size: 13px; padding: 30px 0; }
+  .xhs-error {
+    color: var(--coral-deep); font-size: 13px; background: var(--peach);
+    padding: 10px 14px; border-radius: 10px; margin-bottom: 14px;
+  }
+  .xhs-empty { text-align: center; color: var(--muted); font-size: 13px; padding: 20px 0; }
+</style>
+
+<script type="text/babel">
+const { useState } = React;
+
+function App() {
+  const [topic, setTopic] = useState("");
+  const [audience, setAudience] = useState("");
+  const [tone, setTone] = useState("种草安利");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [results, setResults] = useState([]);
+  const [copiedIdx, setCopiedIdx] = useState(null);
+
+  async function generate() {
+    if (!topic.trim()) {
+      setError("先填一下产品或主题吧");
+      return;
+    }
+    setError("");
+    setLoading(true);
+    setResults([]);
+
+    try {
+      // 注意:这里调用的是我们自己的后端接口 /api/generate
+      // 不是直接调用Anthropic,密钥藏在服务器那边
+      const response = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic, audience, tone }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "生成失败");
+      setResults(data.variants || []);
+    } catch (e) {
+      setError("生成失败,可能是网络或格式问题,再试一次");
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function copyResult(r, idx) {
+    const text = `${r.title}\n\n${r.body}\n\n${r.tags}`;
+    navigator.clipboard.writeText(text).then(() => {
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 1500);
+    });
+  }
+
+  return (
+    <div id="app">
+      <div className="xhs-header">
+        <span className="xhs-eyebrow">已部署版本</span>
+        <h1 className="xhs-title">小红书文案生成器</h1>
+        <p className="xhs-sub">输入主题,一键生成3种风格的种草笔记</p>
+      </div>
+
+      <div className="xhs-card">
+        <div className="xhs-field">
+          <label className="xhs-label">产品 / 主题</label>
+          <input
+            className="xhs-input"
+            placeholder="例如:一款去屋久岛的三日自由行 / 蓝牙降噪耳机"
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+          />
+        </div>
+        <div className="xhs-row">
+          <div className="xhs-field">
+            <label className="xhs-label">目标人群(可选)</label>
+            <input
+              className="xhs-input"
+              placeholder="例如:25-30岁上班族女生"
+              value={audience}
+              onChange={(e) => setAudience(e.target.value)}
+            />
+          </div>
+          <div className="xhs-field">
+            <label className="xhs-label">语气风格</label>
+            <select className="xhs-select" value={tone} onChange={(e) => setTone(e.target.value)}>
+              <option>种草安利</option>
+              <option>干货教程</option>
+              <option>情绪共鸣</option>
+              <option>幽默吐槽</option>
+              <option>高级克制</option>
+            </select>
+          </div>
+        </div>
+        {error && <div className="xhs-error">{error}</div>}
+        <button className="xhs-btn" onClick={generate} disabled={loading}>
+          {loading ? "生成中..." : "✨ 生成文案"}
+        </button>
+      </div>
+
+      {loading && <div className="xhs-loading">AI正在构思三个角度的文案,稍等几秒...</div>}
+      {!loading && results.length === 0 && !error && (
+        <div className="xhs-empty">填好信息点生成,结果会出现在这里</div>
+      )}
+
+      {results.map((r, idx) => (
+        <div className="xhs-result" key={idx}>
+          <button className="xhs-copy" onClick={() => copyResult(r, idx)}>
+            {copiedIdx === idx ? "已复制" : "复制"}
+          </button>
+          <span className="xhs-result-tag">{r.style}</span>
+          <p className="xhs-result-title">{r.title}</p>
+          <p className="xhs-result-body">{r.body}</p>
+          <p className="xhs-tags">{r.tags}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("app")).render(<App />);
+</script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</body>
+</html>
